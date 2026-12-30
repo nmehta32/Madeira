@@ -1,0 +1,53 @@
+name: Test IPA (dsound fix)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/pr-build-dsound-fix]
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: ${{ vars.MADEIRA_RPMALLOC_MIRROR == '0' && '0' || '1' }}
+  GIT_CONFIG_KEY_0: url.https://github.com/camhoc/Madeira.git.insteadOf
+  GIT_CONFIG_VALUE_0: https://github.com/willfaust/rpmalloc.git
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Point wine submodule at dsound fix
+        run: |
+          git config user.email "97093140+nmehta32@users.noreply.github.com"
+          git config user.name "Neel Mehta"
+          git config -f .gitmodules submodule.wine.url https://github.com/nmehta32/wine.git
+          git update-index --cacheinfo 160000,28b586f71fafe1a2092fe7cc12154e4b9d8e7feb,wine
+          git add .gitmodules
+          git commit -qm "test build: wine dsound fix"
+          git -C wine fetch -q https://github.com/nmehta32/wine.git 28b586f71fafe1a2092fe7cc12154e4b9d8e7feb
+          git -C wine checkout -q 28b586f71fafe1a2092fe7cc12154e4b9d8e7feb
+          grep -q input_tail_capacity wine/dlls/dsound/dsound_private.h
+          echo "wine at $(git -C wine rev-parse HEAD), dsound fix present"
+      - name: Build 32-bit Windows DLLs (incl. dsound)
+        run: |
+          brew install meson ninja bison || true
+          export PATH="$(brew --prefix bison)/bin:$PATH"
+          tools/build/setup-llvm-mingw.sh
+          xcodebuild -downloadComponent MetalToolchain
+          tools/build/build-shader-headers.sh
+          build/wine-i386/build.sh
+      - if: failure()
+        run: tail -150 wine/build-i386/madeira-i386-build.log || true
+      - name: Build IPA
+        run: tools/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madeira-ipa-dsound-fix
+          path: dist/Madeira.ipa
+          if-no-files-found: error
+          compression-level: 0
