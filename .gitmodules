@@ -4,7 +4,7 @@
 	branch = madeira-0.3.31
 [submodule "wine"]
 	path = wine
-	url = https://github.com/camhoc/wine.git
+	url = https://github.com/nmehta32/wine.git
 	branch = madeira-0.3.31
 [submodule "dxmt"]
 	path = dxmt
